@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { reassignOwnedTask, userApi } from "./projects.ts";
 import { record } from "./state.ts";
 import { control } from "./client.ts";
@@ -69,7 +70,8 @@ switch (action) {
   case "task-upload":
     body = {
       jobId,
-      path: option("--file"),
+      // The bridge runs elsewhere, so a relative path must be resolved against this shell.
+      path: resolve(option("--file")),
       ...(args.includes("--name") ? { name: option("--name") } : {}),
     };
     break;
