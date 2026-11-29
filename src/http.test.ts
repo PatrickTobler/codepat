@@ -420,6 +420,15 @@ test("scoped control exposes safe conflicts but hides unexpected internal errors
   assert.equal(unexpected.status,500);assert.doesNotMatch(await unexpected.text(),/private diagnostic/);
 });
 
+test("scoped control passes Sokosumi API failures through with Sokosumi's reason", async t => {
+  const {request}=await fixture(t,false,token=>token==="scoped",async()=>{
+    throw Object.assign(new Error("Sokosumi POST /tasks/x/links returned 400"),{status:400,detail:"Parent links are now sub-tasks."});
+  });
+  const failed=await request("/control/task-create",{},"alice","scoped");
+  assert.equal(failed.status,502);
+  assert.match(await failed.text(),/returned 400: Parent links are now sub-tasks/);
+});
+
 test("with a path secret, chat only answers under the secret prefix", async (t) => {
   const { request, base } = await fixture(t, false, undefined, undefined, "s3cret");
   assert.equal((await request("/v1/conversations", {})).status, 404);
