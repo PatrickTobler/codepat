@@ -429,6 +429,13 @@ test("scoped control passes Sokosumi API failures through with Sokosumi's reason
   assert.match(await failed.text(),/returned 400: Parent links are now sub-tasks/);
 });
 
+test("scoped control names the missing argument instead of an opaque 500", async t => {
+  const {request}=await fixture(t,false,token=>token==="scoped",async()=>{ throw new Error("Missing text"); });
+  const failed=await request("/control/task-report",{},"alice","scoped");
+  assert.equal(failed.status,400);
+  assert.match(await failed.text(),/Missing text\. Check the command arguments/);
+});
+
 test("with a path secret, chat only answers under the secret prefix", async (t) => {
   const { request, base } = await fixture(t, false, undefined, undefined, "s3cret");
   assert.equal((await request("/v1/conversations", {})).status, 404);

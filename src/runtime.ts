@@ -1298,7 +1298,7 @@ export class Runtime implements ChatService {
         ? body.taskId.trim()
         : undefined;
       if (job.kind === "task" && requested && requested !== job.taskId)
-        throw new Error("A task turn cannot inspect another task");
+        throw new ControlConflict("A task turn can only inspect its own task; run task-status without an ID, or ask the chat to inspect another task");
       const taskId = job.taskId ?? requested;
       if (!taskId) throw new Error("Supply the task ID to inspect from chat");
       const task = record(
@@ -1348,8 +1348,9 @@ export class Runtime implements ChatService {
         resources: [],
       };
       if (operation === "list") return runtime;
-      const kind = textField(body, "kind");
-      if (!['herdr', 'external'].includes(kind)) throw new Error("Invalid task runtime kind");
+      // Workers often write "pane"; a pane is what herdr kind means.
+      const kind = textField(body, "kind").replace(/^pane$/, "herdr");
+      if (['herdr', 'external'].includes(kind) === false) throw new ControlConflict(`Invalid task runtime kind "${kind}"; use --kind herdr with a pane ID such as w1:p3 (not a tab ID), or --kind external`);
       const resourceId = textField(body, "resourceId");
       if (operation === "detach") {
         const attached = runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId);
@@ -1378,7 +1379,7 @@ export class Runtime implements ChatService {
           cycle: agent?.agent_status === "working" ? 1 : 0,
           attachedAt: Date.now(),
         });
-      } else throw new Error("Invalid task runtime operation");
+      } else throw new ControlConflict(`Invalid task runtime operation "${operation}"; use attach, detach or list`);
       this.state.put("taskRuntimes", job.taskId, runtime);
       return runtime;
     }

@@ -30,7 +30,7 @@ Commands (`node {{CLI}} --help` has the details):
 - `node {{CLI}} task-status [task-id]`: always query a task's status; never infer it from panes or files.
 - `node {{CLI}} task-upload --file <path>`: upload each screenshot, report or file separately and link its `fileUrl`. Never present a local filesystem path as a user-facing link.
 - `node {{CLI}} task-report <STATUS> --file <comment.md>`: RUNNING, INPUT_REQUIRED, APPROVAL_REQUIRED, AWAITING_EXTERNAL, COMPLETED, FAILED.
-- `node {{CLI}} task-runtime attach|detach|list`: attach every pane your task starts.
+- `node {{CLI}} task-runtime attach --kind herdr --id <pane-id> --role <role>` (also `detach`, `list`): attach every pane your task starts. Use the pane ID (like `w3:p37`), never a tab ID.
 - `node {{CLI}} task-input list|ack`: acknowledge each pending instruction once handled or relayed, with evidence.
 
 Use these for all task updates and uploads; never write your own Sokosumi API scripts.
