@@ -1,5 +1,5 @@
 import { TurnFailure } from "./turn-failure.ts";
-import { ClaudeTurn, claudeArgs, claudeCompactArgs, claudeInput, FALLBACK_NOTE, shouldFallBack } from "./orchestrator-fallback.ts";
+import { ClaudeTurn, claudeArgs, claudeCompactArgs, claudeInput, CLAUDE_NOTE, FALLBACK_NOTE, shouldFallBack } from "./orchestrator-fallback.ts";
 import { ClaudeProgress, CodexProgress, ProgressJournal } from "./progress.ts";
 import { turnTimeouts, turnDeadlines, failureKind, failureText, saveReceipt, type TurnReceipt } from "./recovery.ts";
 import { execFile, type ChildProcess } from "node:child_process";
@@ -25,6 +25,8 @@ if (process.platform === "linux") {
 }
 const herdr = new Herdr();
 const slot = Number(process.env.CODEPAT_RUNNER_SLOT ?? "0");
+// Claude first: skip Codex and go straight to the Claude path.
+const claudeFirst = process.env.CODEPAT_PRIMARY_RUNNER === "claude";
 const runnerId = `slot-${slot}-${randomUUID()}`;
 const timeouts = turnTimeouts();
 // Runners outlive deploys; between jobs a runner exits once `current` points at a newer release, and the bridge relaunches it.
@@ -129,7 +131,7 @@ async function report(state: string): Promise<void> {
       "--source",
       "codepat",
       "--agent",
-      "codex",
+      claudeFirst ? "claude" : "codex",
       "--state",
       state,
       "--message",
@@ -220,7 +222,7 @@ while (!stopping) {
     let newThread: string | undefined;
     let codexActed = false;
     let timedOut = false;
-    let exitCode: number;
+    let exitCode = 0;
     let unitResult = "unknown";
     const turnEnv = {
       PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
@@ -237,7 +239,7 @@ while (!stopping) {
       await control("begin-turn", { jobId: id, runnerId });
       receipt.launched = true;
       saveReceipt(receiptPath, receipt);
-      ({ exitCode, timedOut } = await runUnit("codex", args, turnEnv, limits, prompt, (event) => {
+      if (!claudeFirst) ({ exitCode, timedOut } = await runUnit("codex", args, turnEnv, limits, prompt, (event) => {
         if (
           event.type === "thread.started" &&
           typeof event.thread_id === "string"
@@ -264,7 +266,7 @@ while (!stopping) {
       clearInterval(progressTimer);
       projection.finish();
       await flushProgress().catch(() => undefined);
-      unitResult = await settleTurn(activeUnit);
+      if (!claudeFirst) unitResult = await settleTurn(activeUnit);
       turnSettled = true;
     }
     let text = "";
@@ -273,11 +275,11 @@ while (!stopping) {
     } catch {
       /* failed process may not write a result */
     }
-    let error = protocolFailure.resolve(failureKind(unitResult, exitCode, timedOut, stopping, Boolean(text.trim())));
+    let error = claudeFirst ? undefined : protocolFailure.resolve(failureKind(unitResult, exitCode, timedOut, stopping, Boolean(text.trim())));
     let claudeContext = 0;
-    if (!stopping && shouldFallBack(error, codexActed)) {
+    if (!stopping && (claudeFirst || shouldFallBack(error, codexActed))) {
       // Same unit name, so the supervisor's liveness check still covers this turn.
-      console.log(`Codex unavailable (${error}); handling ${id} with Claude Code.`);
+      console.log(claudeFirst ? `CodePat handling ${id} with Claude Code.` : `Codex unavailable (${error}); handling ${id} with Claude Code.`);
       await resetUnit(activeUnit, process.cwd());
       const claude = new ClaudeTurn();
       // Recovery must see the Claude attempt, not the Codex failure it replaced.
@@ -292,7 +294,7 @@ while (!stopping) {
         ({ exitCode, timedOut } = await runUnit("claude", claudeArgs({
           conversationId: typeof job.conversationId === "string" ? job.conversationId : undefined,
           cwd: process.cwd(),
-        }), turnEnv, limits, claudeInput(FALLBACK_NOTE + prompt), (event, closeInput) => {
+        }), turnEnv, limits, claudeInput((claudeFirst ? CLAUDE_NOTE : FALLBACK_NOTE) + prompt), (event, closeInput) => {
           const message = claude.ingest(event);
           if (message) console.log(message);
           claudeProgress.ingest(event);
