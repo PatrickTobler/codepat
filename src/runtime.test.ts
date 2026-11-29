@@ -17,9 +17,11 @@ function fixture() {
   const state = new State(join(dir, "state.sqlite"));
   const calls: string[][] = [];
   let agents: Agent[] = [];
+  let panes: string[] = [];
   const herdr: HerdrPort = {
     call: async (args) => {
       calls.push(args);
+      if (args[0] === "pane" && args[1] === "list") return { panes: panes.map(pane_id => ({ pane_id })) };
       return args[0] === "workspace"
         ? { workspaces: [{ workspace_id: "w1", label: "CodePat" }] }
         : {};
@@ -44,6 +46,9 @@ function fixture() {
     calls,
     setAgents: (next: Agent[]) => {
       agents = next;
+    },
+    setPanes: (next: string[]) => {
+      panes = next;
     },
     token: (jobConfig: string) =>
       String(JSON.parse(readFileSync(jobConfig, "utf8")).token),
@@ -354,6 +359,22 @@ test("scoped turn credentials authorize only the small coordinator surface", () 
     assert.equal(f.runtime.authorizeControl("unknown", "instances", { jobId: job.id }), false);
     f.runtime.completeJob(job.id, "done");
     assert.equal(f.runtime.authorizeControl(token, "instances", { jobId: job.id }), false);
+  } finally {
+    f.close();
+  }
+});
+
+test("task runtimes attach a pane that exists but is not a registered agent, and do not wake on it", async () => {
+  const f = fixture();
+  try {
+    const { job } = taskJob(f);
+    f.setPanes(["w1:p7"]);
+    f.runtime.nextJob("runner", 1);
+    await assert.rejects(f.runtime.control("task-runtime", { jobId: job.id, operation: "attach", kind: "herdr", resourceId: "w1:p99", role: "watcher" }), /does not exist/);
+    await f.runtime.control("task-runtime", { jobId: job.id, operation: "attach", kind: "herdr", resourceId: "w1:p7", role: "watcher" });
+    f.runtime.completeJob(job.id, "Waiting.");
+    await f.runtime.pollTaskRuntimes();
+    assert.equal(f.state.all<Job>("jobs").length, 1);
   } finally {
     f.close();
   }

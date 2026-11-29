@@ -943,6 +943,10 @@ export class Runtime implements ChatService {
       this.pollError = String(error);
     }
   }
+  private async paneExists(paneId: string): Promise<boolean> {
+    const panes = (await this.herdr.call(["pane", "list"])).panes;
+    return Array.isArray(panes) && panes.some(pane => record(pane).pane_id === paneId);
+  }
   async pollTaskRuntimes(): Promise<void> {
     const runtimes = this.state.all<TaskRuntime>("taskRuntimes");
     if (!runtimes.some(runtime => runtime.resources.some(resource => resource.kind === "herdr"))) return;
@@ -954,7 +958,7 @@ export class Runtime implements ChatService {
       for (const resource of runtime.resources) {
         if (resource.kind !== "herdr") continue;
         const agent = byPane.get(resource.resourceId);
-        const status = agent?.agent_status ?? "missing";
+        const status = agent?.agent_status ?? ((await this.paneExists(resource.resourceId)) ? "unknown" : "missing");
         const revision = agent?.revision;
         const fingerprint = `${status}:${revision ?? ""}`;
         const wasWorking = resource.seenWorking || resource.status === "working";
@@ -1360,7 +1364,8 @@ export class Runtime implements ChatService {
         let agent: Awaited<ReturnType<HerdrPort["agents"]>>[number] | undefined;
         if (kind === "herdr") {
           agent = (await this.herdr.agents()).find(item => item.pane_id === resourceId);
-          if (!agent) throw new Error("Herdr resource does not exist");
+          // Shell panes and agents that have not registered yet are absent from the agent list.
+          if (!agent && !(await this.paneExists(resourceId))) throw new Error("Herdr resource does not exist");
         }
         runtime.resources.push({
           kind: kind as TaskResource["kind"],
