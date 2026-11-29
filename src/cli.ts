@@ -43,6 +43,7 @@ if (action === "task-recover") {
   process.exit(0);
 }
 const jobId = process.env.CODEPAT_JOB_ID;
+if (!jobId) throw new Error("CODEPAT_JOB_ID is not set. This command only works inside a CodePat turn, not a plain terminal session.");
 let body: Record<string, unknown> = { jobId };
 switch (action) {
   case "status":
