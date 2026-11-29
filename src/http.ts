@@ -327,6 +327,8 @@ export function createCodePatServer(options: CodePatServerOptions) {
           console.error(`CodePat control ${controlMatch[1]} failed [${reference}]: ${text}`);
           // Sokosumi API failures are safe to show and the agent needs them; anything else stays in the log.
           if (error instanceof Error && error.message.startsWith("Sokosumi ")) json(res, 502, { error: { message: text } });
+          // A missing argument is the caller's to fix, so say which one.
+          else if (error instanceof Error && /^Missing [A-Za-z]+$/.test(error.message)) json(res, 400, { error: { message: `${text}. Check the command arguments and that any --file is not empty.` } });
           else json(res, 500, { error: { message: `Internal error, logged as ${reference}. Report it in the task instead of working around it.` } });
         }
         return;

@@ -1298,7 +1298,7 @@ export class Runtime implements ChatService {
         ? body.taskId.trim()
         : undefined;
       if (job.kind === "task" && requested && requested !== job.taskId)
-        throw new Error("A task turn cannot inspect another task");
+        throw new ControlConflict("A task turn can only inspect its own task; run task-status without an ID, or ask the chat to inspect another task");
       const taskId = job.taskId ?? requested;
       if (!taskId) throw new Error("Supply the task ID to inspect from chat");
       const task = record(
