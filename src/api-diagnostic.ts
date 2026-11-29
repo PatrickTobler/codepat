@@ -23,3 +23,14 @@ export async function apiRejection(response: Response): Promise<string | undefin
   finally { await reader.cancel().catch(()=>{});reader.releaseLock(); }
   return undefined;
 }
+
+// Sokosumi's own error message, for logs and the agent's control reply only.
+export async function apiMessage(response: Response): Promise<string | undefined> {
+  try {
+    const text = await response.text();
+    const message = text.length <= 16384 ? JSON.parse(text)?.message : undefined;
+    return typeof message === "string" ? message.slice(0, 300) : undefined;
+  } catch {
+    return undefined;
+  }
+}

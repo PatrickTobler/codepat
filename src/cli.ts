@@ -9,7 +9,7 @@ if (action === "--help" || action === "help" || !action) {
   console.log(`CodePat (Node 24)
 status | repositories | instances | projects | project <uuid>
 task-status [task-id]
-task-start-now <task-id>
+task-start-now <task-id>   (from chat, only when the user asks a waiting task to start now)
 task-continue <task-id> --file <comment.md>
 task-upload --file <path> [--name <filename>]
 task-create --distinct --project <uuid> --name <name> --description-file <path>
@@ -18,10 +18,10 @@ task-report <status> --file <comment.md>
 task-runtime list
 task-input list
 tasks --project <uuid>
-task-consolidate <original-task-id> --duplicate <task-id> --file <reason.md>
+task-consolidate <original-task-id> --duplicate <task-id> --file <reason.md>   (from chat: fold a confirmed duplicate into the original; confirm both statuses after)
 task-input ack <input-id> --outcome <handled|relayed> --evidence <text>
 task-runtime attach --kind <herdr|external> --id <resource> --role <role>
-task-runtime detach --kind <herdr|external> --id <resource>
+task-runtime detach --kind <herdr|external> --id <resource> [--keep]   (closes a herdr pane unless --keep)
 task-project <task> --project <uuid> --owner-config <private-json>
 Coordinator commands require an active CODEPAT_JOB_ID and scoped CODEPAT_CONFIG.
 Owner reassignment uses a separate explicit user credential; see docs/projects.md.`);
@@ -88,6 +88,7 @@ switch (action) {
       operation: args[0],
       ...(args[0] === "list" ? {} : { kind: option("--kind"), resourceId: option("--id") }),
       ...(args[0] === "attach" ? { role: option("--role") } : {}),
+      ...(args[0] === "detach" && args.includes("--keep") ? { keep: true } : {}),
     };
     break;
   case "task-input":

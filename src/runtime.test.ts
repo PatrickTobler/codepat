@@ -430,7 +430,7 @@ test("a re-attached watcher pane wakes the coordinator again when its new run se
     assert.equal(f.state.all<Job>("jobs").length, 2);
 
     const wake = f.runtime.nextJob("runner", 1)!;
-    await f.runtime.control("task-runtime", { jobId: wake.job.id, operation: "detach", kind: "herdr", resourceId: "w1:p9" });
+    await f.runtime.control("task-runtime", { jobId: wake.job.id, operation: "detach", kind: "herdr", resourceId: "w1:p9", keep: true });
     await new Promise(resolve => setTimeout(resolve, 5));
     f.setAgents([{ pane_id: "w1:p9", agent_status: "working", agent: "watcher", revision: 0 }]);
     await attach(wake.job.id);
@@ -1151,6 +1151,55 @@ test("chat queue prefers user chats over background task turns", () => {
       "in_progress",
     );
   } finally {
+    f.close();
+  }
+});
+
+test("detaching a finished herdr pane closes it, and a working one is refused unless kept", async () => {
+  const f = fixture();
+  try {
+    const { job } = taskJob(f);
+    f.runtime.nextJob("runner", 1);
+    const closed: string[] = [];
+    const call = f.runtime.herdr.call;
+    f.runtime.herdr.call = async (args) => {
+      if (args[0] === "pane" && args[1] === "list") return { panes: [{ pane_id: "w1:p9" }, { pane_id: "w1:p8" }] };
+      if (args[0] === "pane" && args[1] === "close") { closed.push(args[2]); return {}; }
+      return call(args);
+    };
+    const runtime = (operation: string, resourceId: string, extra: Record<string, unknown> = {}) =>
+      f.runtime.control("task-runtime", { jobId: job.id, operation, kind: "herdr", resourceId, role: "builder", ...extra });
+    f.setAgents([{ pane_id: "w1:p9", agent_status: "working", agent: "claude" }, { pane_id: "w1:p8", agent_status: "working", agent: "codex" }]);
+    await runtime("attach", "w1:p9");
+    await runtime("attach", "w1:p8");
+    await assert.rejects(runtime("detach", "w1:p9"), /still working/);
+    await runtime("detach", "w1:p8", { keep: true });
+    f.setAgents([{ pane_id: "w1:p9", agent_status: "done", agent: "claude" }]);
+    await runtime("detach", "w1:p9");
+    assert.deepEqual(closed, ["w1:p9"]);
+    const listed = await f.runtime.control("task-runtime", { jobId: job.id, operation: "list" }) as { resources: unknown[] };
+    assert.equal(listed.resources.length, 0);
+  } finally {
+    f.close();
+  }
+});
+
+test("a Sokosumi API error keeps Sokosumi's reason", async () => {
+  const f = fixture();
+  const realFetch = globalThis.fetch;
+  const realError = console.error;
+  const logged: string[] = [];
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: "BadRequest", message: "Parent links are now sub-tasks." }), { status: 400 });
+    console.error = (line: string) => { logged.push(line); };
+    const error = await f.runtime.api("/tasks/01a220f4-7cc6-77bd-835c-f8ba7486086d/links", "POST", {}).catch(e => e) as ApiError;
+    await f.runtime.api("/tasks/01a220f4-7cc6-77bd-835c-f8ba7486086e/links", "POST", {}).catch(() => undefined);
+    assert.equal(error.status, 400);
+    assert.equal(error.detail, "Parent links are now sub-tasks.");
+    assert.deepEqual(logged, ["Sokosumi API error: POST /tasks/:id/links 400: Parent links are now sub-tasks."], "repeats of one route and status are logged once");
+  } finally {
+    globalThis.fetch = realFetch;
+    console.error = realError;
     f.close();
   }
 });

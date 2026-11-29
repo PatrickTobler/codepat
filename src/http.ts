@@ -1,7 +1,7 @@
 import { ControlConflict } from "./control-error.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Progress } from "./progress.ts";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   createServer,
   type IncomingMessage,
@@ -317,7 +317,18 @@ export function createCodePatServer(options: CodePatServerOptions) {
           options.authorizeControl?.(bearer, controlMatch[1], body) !== true
         )
           throw new HttpError(401, "Unauthorized");
-        json(res, 200, await options.control(controlMatch[1], body));
+        try {
+          json(res, 200, await options.control(controlMatch[1], body));
+        } catch (error) {
+          if (error instanceof HttpError || error instanceof ControlConflict) throw error;
+          const detail = (error as { detail?: unknown }).detail;
+          const text = `${error instanceof Error ? error.message : String(error)}${typeof detail === "string" ? `: ${detail}` : ""}`;
+          const reference = randomUUID().slice(0, 8);
+          console.error(`CodePat control ${controlMatch[1]} failed [${reference}]: ${text}`);
+          // Sokosumi API failures are safe to show and the agent needs them; anything else stays in the log.
+          if (error instanceof Error && error.message.startsWith("Sokosumi ")) json(res, 502, { error: { message: text } });
+          else json(res, 500, { error: { message: `Internal error, logged as ${reference}. Report it in the task instead of working around it.` } });
+        }
         return;
       }
       // Organisation filtering is not cryptographic caller authentication.

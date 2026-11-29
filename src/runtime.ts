@@ -1,4 +1,4 @@
-import { apiRejection } from "./api-diagnostic.ts";
+import { apiMessage, apiRejection } from "./api-diagnostic.ts";
 import { hasLocalLinks, readableTaskText } from "./task-links.ts";
 import { ControlConflict } from "./control-error.ts";
 import { MAX_PROGRESS, validateProgress, type Progress } from "./progress.ts";
@@ -41,12 +41,15 @@ interface Scope {
 export class ApiError extends Error {
   status: number;
   rejectionKind?: string;
-  constructor(status: number, message: string, rejectionKind?: string) {
+  detail?: string;
+  constructor(status: number, message: string, rejectionKind?: string, detail?: string) {
     super(message);
     this.status = status;
     this.rejectionKind = rejectionKind;
+    this.detail = detail;
   }
 }
+const API_LOG_INTERVAL_MS = 10 * 60_000;
 // Terminal task states never enqueue a coordinator turn.
 const INERT_TASK_STATUSES = [
   "DRAFT",
@@ -535,13 +538,27 @@ export class Runtime implements ChatService {
         signal: AbortSignal.timeout(15_000),
       },
     );
-    if (!response.ok)
-      throw new ApiError(
+    if (!response.ok) {
+      const detail = await apiMessage(response.clone());
+      const error = new ApiError(
         response.status,
         `Sokosumi ${method} ${path.split("?")[0]} returned ${response.status}`,
         await apiRejection(response),
+        detail,
       );
+      this.logApiError(method, path, error);
+      throw error;
+    }
     return record(await response.json());
+  }
+  private apiErrorLoggedAt = new Map<string, number>();
+  logApiError(method: string, path: string, error: ApiError): void {
+    const route = path.split("?")[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-z]{20,}/gi, ":id");
+    const key = `${method} ${route} ${error.status}`;
+    const now = Date.now();
+    if (now - (this.apiErrorLoggedAt.get(key) ?? 0) < API_LOG_INTERVAL_MS) return;
+    this.apiErrorLoggedAt.set(key, now);
+    console.error(`Sokosumi API error: ${key}${error.detail ? `: ${error.detail}` : ""}`);
   }
   async assertAssigned(id: string, allowTerminal = false): Promise<Record<string, unknown>> {
     const task = record(
@@ -697,6 +714,15 @@ export class Runtime implements ChatService {
       input: `New Sokosumi task created from ${job.kind === "task" ? "another task" : "chat"}. Begin the work described by the task. Task: ${JSON.stringify(task)}`,
     }, `task-created:${taskId}`);
     return { task, url: this.taskUrl(taskId), job: taskJob };
+  }
+  // A finished task pane is closed with its detach, so panes never outlive their task.
+  async closeTaskPane(paneId: string): Promise<void> {
+    const agent = (await this.herdr.agents()).find(item => item.pane_id === paneId);
+    if (agent?.agent_status === "working")
+      throw new ControlConflict(`${paneId} is still working. Stop its agent first, or detach with --keep to leave the pane running.`);
+    const panes = (await this.herdr.call(["pane", "list"])).panes;
+    if (Array.isArray(panes) && panes.some(pane => record(pane).pane_id === paneId))
+      await this.herdr.call(["pane", "close", paneId]);
   }
   taskUrl(taskId: string): string {
     const app = new URL(this.config.apiUrl);
@@ -1322,6 +1348,8 @@ export class Runtime implements ChatService {
       if (!['herdr', 'external'].includes(kind)) throw new Error("Invalid task runtime kind");
       const resourceId = textField(body, "resourceId");
       if (operation === "detach") {
+        const attached = runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId);
+        if (attached && kind === "herdr" && body.keep !== true) await this.closeTaskPane(resourceId);
         runtime.resources = runtime.resources.filter(resource => !(resource.kind === kind && resource.resourceId === resourceId));
       } else if (operation === "attach") {
         const role = textField(body, "role");
