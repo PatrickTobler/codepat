@@ -639,7 +639,7 @@ export class Runtime implements ChatService {
       input: `Recover this existing Sokosumi task. Inspect preserved work and attached resources before continuing. Task: ${JSON.stringify(task)}`,
     }, `task-recover:${id}:${remoteRevision}`);
   }
-  async createTask(job: Job, body: Record<string, unknown>): Promise<{ task: Record<string, unknown>; url: string; job: Job; linked?: boolean }> {
+  async createTask(job: Job, body: Record<string, unknown>): Promise<{ task: Record<string, unknown>; url: string; job: Job }> {
     if (job.kind !== "chat" && job.kind !== "task") throw new Error("Tasks can only be created from a chat or task turn");
     if (body.distinct !== true)
       throw new Error("Confirm this is a genuinely distinct deliverable; otherwise use task-continue on the existing task");
@@ -670,6 +670,7 @@ export class Runtime implements ChatService {
           name,
           description: `${parent ? `Part of [${parent.identifier ?? "parent task"}](${this.taskUrl(textField(parent, "id"))}).\n\n` : ""}${description}\n\n${marker}`,
           projectId,
+          ...(parent ? { parentTaskId: textField(parent, "id") } : {}),
           coworkerId: this.config.coworkerId,
           status: "READY",
         }, headers)).data);
@@ -695,19 +696,7 @@ export class Runtime implements ChatService {
       taskId,
       input: `New Sokosumi task created from ${job.kind === "task" ? "another task" : "chat"}. Begin the work described by the task. Task: ${JSON.stringify(task)}`,
     }, `task-created:${taskId}`);
-    return { task, url: this.taskUrl(taskId), job: taskJob, ...(parent ? { linked: await this.linkChild(textField(parent, "id"), taskId, headers) } : {}) };
-  }
-  // Sokosumi shows a PARENT link on both tasks. Core may refuse coworker keys; the
-  // description backlink keeps the relation visible either way.
-  async linkChild(parentId: string, childId: string, headers: Record<string, string>): Promise<boolean> {
-    try {
-      await this.api(`/tasks/${encodeURIComponent(parentId)}/links`, "POST", { toTaskId: childId, relation: "parent" }, headers);
-      return true;
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) return true;
-      if (error instanceof ApiError && error.status === 403) return false;
-      throw error;
-    }
+    return { task, url: this.taskUrl(taskId), job: taskJob };
   }
   taskUrl(taskId: string): string {
     const app = new URL(this.config.apiUrl);

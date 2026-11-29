@@ -701,7 +701,7 @@ test("chat task creation reconciles by marker and immediately queues the new tas
   }
 });
 
-test("a task turn can create several distinct child tasks", async () => {
+test("a task turn creates distinct child tasks as its sub-tasks", async () => {
   const f = fixture();
   try {
     const projectId = "019e7d0f-9a3e-770c-94df-197a31e9bfa5";
@@ -709,17 +709,11 @@ test("a task turn can create several distinct child tasks", async () => {
     const parent = f.state.enqueue({ conversationId: conversation.id, kind: "task", taskId: "parent", input: "run the loop" });
     f.runtime.nextJob("runner", 1);
     const created: Record<string, unknown>[] = [];
-    const links: unknown[] = [];
     f.runtime.api = async (path, method, body) => {
       if (path.startsWith("/projects?")) return { data: [{ id: projectId }], meta: { pagination: { nextCursor: null } } };
       if (path === `/projects/${projectId}`) return { data: { id: projectId } };
       if (path.startsWith("/tasks?")) return { data: created, meta: { pagination: { nextCursor: null } } };
       if (path === "/tasks/parent") return { data: { id: "parent", identifier: "SOKD-1" } };
-      if (path === "/tasks/parent/links" && method === "POST") {
-        if (links.length) throw new ApiError(409, "Sokosumi POST /tasks/parent/links returned 409");
-        links.push(body);
-        return { data: {} };
-      }
       if (path === "/tasks" && method === "POST") {
         const task = { id: `child-${created.length + 1}`, ...(body as Record<string, unknown>), projectId, organizationId: "org", ownerId: "alice", assigneeId: "codepat" };
         created.push(task);
@@ -735,9 +729,7 @@ test("a task turn can create several distinct child tasks", async () => {
     assert.deepEqual([first.task.id, second.task.id, again.task.id], ["child-1", "child-2", "child-1"]);
     assert.equal(first.url, "https://app.sokosumi.com/tasks/child-1");
     assert.match(String(first.task.description), /^Part of \[SOKD-1\]\(https:\/\/app\.sokosumi\.com\/tasks\/parent\)\.\n\nAudit one area\./);
-    assert.deepEqual(links[0], { toTaskId: "child-1", relation: "parent" });
-    assert.equal((first as { linked?: boolean }).linked, true);
-    assert.equal((again as { linked?: boolean }).linked, true, "an existing link counts as linked");
+    assert.deepEqual(created.map(task => task.parentTaskId), ["parent", "parent"], "children are created as sub-tasks of the task turn's task");
   } finally {
     f.close();
   }
