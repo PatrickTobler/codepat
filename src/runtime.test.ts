@@ -373,7 +373,7 @@ test("task runtimes attach a pane that exists but is not a registered agent, and
     f.runtime.nextJob("runner", 1);
     await assert.rejects(f.runtime.control("task-runtime", { jobId: job.id, operation: "attach", kind: "herdr", resourceId: "w1:p99", role: "watcher" }), /does not exist/);
     await assert.rejects(f.runtime.control("task-runtime", { jobId: job.id, operation: "attach", kind: "tab", resourceId: "w1:t1", role: "watcher" }), (error: Error) => error instanceof ControlConflict && /--kind herdr/.test(error.message));
-    await f.runtime.control("task-runtime", { jobId: job.id, operation: "attach", kind: "herdr", resourceId: "w1:p7", role: "watcher" });
+    await f.runtime.control("task-runtime", { jobId: job.id, operation: "attach", kind: "pane", resourceId: "w1:p7", role: "watcher" });
     f.runtime.completeJob(job.id, "Waiting.");
     await f.runtime.pollTaskRuntimes();
     assert.equal(f.state.all<Job>("jobs").length, 1);

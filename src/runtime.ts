@@ -1348,8 +1348,9 @@ export class Runtime implements ChatService {
         resources: [],
       };
       if (operation === "list") return runtime;
-      const kind = textField(body, "kind");
-      if (!['herdr', 'external'].includes(kind)) throw new ControlConflict(`Invalid task runtime kind "${kind}"; use --kind herdr with a pane ID such as w1:p3 (not a tab ID), or --kind external`);
+      // Workers often write "pane"; a pane is what herdr kind means.
+      const kind = textField(body, "kind").replace(/^pane$/, "herdr");
+      if (['herdr', 'external'].includes(kind) === false) throw new ControlConflict(`Invalid task runtime kind "${kind}"; use --kind herdr with a pane ID such as w1:p3 (not a tab ID), or --kind external`);
       const resourceId = textField(body, "resourceId");
       if (operation === "detach") {
         const attached = runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId);
