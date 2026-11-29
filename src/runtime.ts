@@ -1315,10 +1315,10 @@ export class Runtime implements ChatService {
       if (body.operation === "list") return inputs;
       if (body.operation !== "ack") throw new Error("Invalid task input operation");
       const input = inputs.find(input => input.id === body.inputId);
-      if (!input) throw new Error("Input does not belong to this task");
-      if (!["handled", "relayed"].includes(String(body.outcome))) throw new Error("Invalid acknowledgement outcome");
+      if (!input) throw new ControlConflict("Input does not belong to this task; run task-input list for the pending input IDs");
+      if (!["handled", "relayed"].includes(String(body.outcome))) throw new ControlConflict(`Invalid acknowledgement outcome "${String(body.outcome)}"; use handled or relayed`);
       const evidence = textField(body, "evidence");
-      if (evidence.length > 2000) throw new Error("Acknowledgement is too long");
+      if (evidence.length > 2000) throw new ControlConflict("Acknowledgement evidence must be under 2000 characters");
       if (!input.acknowledgement) {
         input.acknowledgement = { outcome: body.outcome as "handled" | "relayed", evidence, at: Date.now() };
         this.state.put("taskInputs", input.id, input);
