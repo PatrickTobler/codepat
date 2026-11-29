@@ -45,6 +45,8 @@ export function claudeInput(text: string): string {
 export function claudeCompactArgs(conversationId: string): string[] {
   return ["-p", "--output-format", "json", "--permission-mode", "bypassPermissions", "--resume", claudeSessionId(conversationId), "/compact"];
 }
+export const CLAUDE_NOTE =
+  "You are running as Claude Code. Earlier Codex conversation history may not be available to you. Inspect the live repository, task and Herdr state before acting, and do not assume earlier work completed.\n";
 export const FALLBACK_NOTE =
   "Codex is unavailable for this turn, so you are running as Claude Code in its place. Earlier Codex conversation history is not available to you. Inspect the live repository, task and Herdr state before acting, and do not assume earlier work completed.\n";
 

@@ -171,7 +171,7 @@ async function ensureRunner(slot: number): Promise<void> {
       });
     }
   }
-  const command = `CODEPAT_RUNNER_SLOT=${slot} CODEPAT_CHAT_TIMEOUT_MS=${turnTimeout.chatMs} CODEPAT_BACKGROUND_TIMEOUT_MS=${turnTimeout.backgroundMs} CODEPAT_CONFIG=${shellQuote(join(dataDir, "client.json"))} ${shellQuote(process.execPath)} ${shellQuote(join(source, "runner.ts"))}`;
+  const command = `${process.env.CODEPAT_PRIMARY_RUNNER === "claude" ? "CODEPAT_PRIMARY_RUNNER=claude " : ""}CODEPAT_RUNNER_SLOT=${slot} CODEPAT_CHAT_TIMEOUT_MS=${turnTimeout.chatMs} CODEPAT_BACKGROUND_TIMEOUT_MS=${turnTimeout.backgroundMs} CODEPAT_CONFIG=${shellQuote(join(dataDir, "client.json"))} ${shellQuote(process.execPath)} ${shellQuote(join(source, "runner.ts"))}`;
   await herdr.call(["pane", "run", pane, command]);
   startedAt.set(slot, Date.now());
 }
