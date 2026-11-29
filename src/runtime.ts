@@ -1349,7 +1349,7 @@ export class Runtime implements ChatService {
       };
       if (operation === "list") return runtime;
       const kind = textField(body, "kind");
-      if (!['herdr', 'external'].includes(kind)) throw new Error("Invalid task runtime kind");
+      if (!['herdr', 'external'].includes(kind)) throw new ControlConflict(`Invalid task runtime kind "${kind}"; use --kind herdr with a pane ID such as w1:p3 (not a tab ID), or --kind external`);
       const resourceId = textField(body, "resourceId");
       if (operation === "detach") {
         const attached = runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId);
@@ -1378,7 +1378,7 @@ export class Runtime implements ChatService {
           cycle: agent?.agent_status === "working" ? 1 : 0,
           attachedAt: Date.now(),
         });
-      } else throw new Error("Invalid task runtime operation");
+      } else throw new ControlConflict(`Invalid task runtime operation "${operation}"; use attach, detach or list`);
       this.state.put("taskRuntimes", job.taskId, runtime);
       return runtime;
     }
