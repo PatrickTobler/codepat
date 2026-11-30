@@ -602,6 +602,7 @@ test("pending instructions survive failed turns and completion requires a dispos
     assert.equal((next.context as { taskInputs: unknown[] }).taskInputs.length, 1);
     await assert.rejects(restarted.control("task-input", { jobId: next.job.id, operation: "ack", inputId: "other", outcome: "handled", evidence: "done" }), /does not belong/);
     await assert.rejects(restarted.control("task-input", { jobId: next.job.id, operation: "ack", inputId: "comment-1", outcome: "done", evidence: "x" }), (error: Error) => error instanceof ControlConflict && /use handled or relayed/.test(error.message));
+    await assert.rejects(restarted.control("task-input", { jobId: next.job.id, operation: "--outcome" }), (error: Error) => error instanceof ControlConflict && /use "list", or "ack/.test(error.message));
     await restarted.control("task-input", { jobId: next.job.id, operation: "ack", inputId: "comment-1", outcome: "relayed", evidence: "w1:p9 acknowledged receipt marker comment-1" });
     await restarted.control("task-report", { jobId: next.job.id, status: "COMPLETED", text: "Verified result" });
     assert.equal((f.state.get<{ acknowledgement: { outcome: string } }>("taskInputs", "comment-1"))?.acknowledgement.outcome, "relayed");

@@ -1313,7 +1313,7 @@ export class Runtime implements ChatService {
       if (!job.taskId) throw new Error("No task in this request");
       const inputs = this.state.all<TaskInput>("taskInputs").filter(input => input.taskId === job.taskId);
       if (body.operation === "list") return inputs;
-      if (body.operation !== "ack") throw new Error("Invalid task input operation");
+      if (body.operation !== "ack") throw new ControlConflict(`Invalid task input operation "${String(body.operation)}"; use "list", or "ack <input-id> --outcome <handled|relayed> --evidence <text>" with ack first`);
       const input = inputs.find(input => input.id === body.inputId);
       if (!input) throw new ControlConflict("Input does not belong to this task; run task-input list for the pending input IDs");
       if (!["handled", "relayed"].includes(String(body.outcome))) throw new ControlConflict(`Invalid acknowledgement outcome "${String(body.outcome)}"; use handled or relayed`);
