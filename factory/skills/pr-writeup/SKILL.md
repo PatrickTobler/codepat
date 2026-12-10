@@ -20,7 +20,7 @@ Draft types:
 2. Upload every image the drafts reference (and `report.md` / `details.md`) with `codepat task-upload`; record the URLs in `uploaded-files.json`.
 3. Swap placeholders for the URLs. Post one comment at a time with `codepat task-report RUNNING --file ...`. These comments are the loop's deliverable; the usual comment length and repetition rules do not apply. Post no other progress comments; the RUNNING status already shows work is going on.
 4. Update the PR body in the layout from AGENTS.md's PRs and decisions: title, one line, the preview, a Before | After table, the rest folded in `<details>`. Follow `privacy-rules`.
-5. Post `task-report INPUT_REQUIRED`, laid out the same way: title, one line, PR link and preview, the Before | After table, then one link to an uploaded `details.md` with the review note (who did each review and after how many rounds, for example "Standards (Codex) approved after 2 rounds; Spec and Visual (Claude) approved"). End with the loop's reply line.
+5. Post the `final-report` card as `task-report INPUT_REQUIRED` (it overrides the layout below): title, one line, PR link and preview, the Before | After table, then one link to an uploaded `details.md` with the review note (who did each review and after how many rounds, for example "Standards (Codex) approved after 2 rounds; Spec and Visual (Claude) approved"). End with the loop's reply line.
 6. Retire agents, close only tabs you created, keep the worktree.
 
 Test evidence in the PR includes the `react-doctor` score and the evals line from `evals-policy`.
