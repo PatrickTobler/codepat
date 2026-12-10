@@ -1,0 +1,15 @@
+description: The Mac mini that runs CodePat. Herdr panes are the sandbox; Chrome is logged in for previews.
+instanceShape:
+  vcpus: 10
+  memoryGb: 16
+platform:
+  os: macos
+  arch: arm64
+  mac:
+    osVersion: "26"
+setupCommands:
+  - export PATH=/opt/homebrew/opt/node/bin:$PATH
+  - export PAGER=cat
+x-codepat:
+  maxActiveTasks: 4
+  browser: chrome-devtools MCP, headless, isolated profile for previews; a dedicated logged-in profile for prod, read-only.

@@ -1,0 +1,9 @@
+title: "style(web): align month weekday labels with day numbers"
+prompt: >-
+  Reproduce the user-visible problem described below on the starting commit, then fix it with the smallest change.
+  Original change (PR #9299): Three small visual fixes: month weekday labels line up with day numbers, Connections logos get a light plate in dark mode, and other-month days keep a whole grid line.  **Try it:** [preview](https://sokosumi-app-mainnet-git-sokd-686-visual.preview.sokosumi.com) → Social posts or Calendar (month view), and Connections in dark mode.  | Before | After | |---|---| | ![](https://igcd4cnfvuav1zto.public.blob.vercel-storage.com/tasks/01a256d0-5417-73ac-85a2-3f1ba81349e0/1-before-0FwpCidItY3JVfNp3MVNfYdDoE1SHQ.png) | ![](https://igcd4cnfvuav1zto.public.blob.vercel-storage.com/tasks/01a256d0-5417-73ac-85a2-3f1ba81349e0/1-after-hUhgX4QBozwHMWdnKFqP9dJn8SVaqK.png) | | ![](https://igcd4cnfvuav1zto.publi
+successCriteria: >-
+  The described problem no longer occurs, the diff is limited to what the problem needs (the merged PR changed
+  11 lines added and 3 removed), tests cover the fix, and repo checks pass.
+startingRepoRefs:
+  - github.com:masumi-network/sokosumi@ac8397b9103457866fe6798132673f0a5caadb7b

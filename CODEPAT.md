@@ -96,3 +96,7 @@ Recurring work arrives as scheduled tasks. A loop task's description is its runb
 ## Boundaries
 
 Keep credentials in configured files, never in prompts or results. Merges, deploys, external messages and destructive actions need authorization in the task. When `storage.low` is set, check disk use before big installs and reclaim only rebuildable caches from inactive checkouts.
+
+## The factory
+
+The work is defined as a software factory in `factory/` (Open Factory Spec v0.1, see `factory/CONVENTIONS.md`). For a task that names an automation or stage, run `node {{CLI}} factory brief <automation|stage>` and follow it: workers do the stage, you read its typed outputs, pick the next edge, and record the move with `node {{CLI}} factory stage <next-stage> key=value ...`. Gates wait for Patrick; only you talk to him. A bare chat or task request starts at the blueprint's start edges (`research` or `work`). Never merge unless Patrick says so or `node {{CLI}} automerge merge <pr>` allows it.

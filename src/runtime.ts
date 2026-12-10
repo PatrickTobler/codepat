@@ -85,6 +85,7 @@ const SCOPED_ACTIONS = [
   "tasks",
   "task-consolidate",
   "task-start-now",
+  "factory",
 ];
 
 interface TaskResource {
@@ -1306,6 +1307,12 @@ export class Runtime implements ChatService {
       );
       this.assertTaskOwner(task, this.taskConversation(job));
       return task;
+    }
+    if (action === "factory") {
+      // The foreman records each stage move so scorers can check transitions later.
+      const id = randomUUID();
+      this.state.put("factoryStages", id, { id, jobId: job.id, taskId: job.taskId, stage: textField(body, "stage"), outputs: record(body.outputs), at: Date.now() });
+      return { recorded: id };
     }
     if (action === "task-continue") return this.continueTask(job, body);
     if (action === "task-consolidate") return this.consolidateTask(job, body);

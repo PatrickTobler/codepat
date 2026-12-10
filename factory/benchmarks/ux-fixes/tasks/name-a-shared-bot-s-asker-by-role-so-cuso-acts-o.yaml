@@ -1,0 +1,9 @@
+title: "fix(core): name a shared bot's asker by role so Cuso acts on an owner's chat"
+prompt: >-
+  Reproduce the user-visible problem described below on the starting commit, then fix it with the smallest change.
+  Original change (PR #9296): ## Summary  Fixes [SOKD-684](https://app.sokosumi.com/tasks/01a255ba-2925-75e8-8fe9-ff342b55cac0). An owner asked Cuso in #Cuso to cancel the unsent posts. Cuso refused three times and sent them to 'your direct chat with Cuso'. That chat does not exist: a shared bot has only his shared room (ADR 0061). Every member's message reached him as '(a member of the team) asked', owners included. `cancel_social_post` says 'only as the owner requested', so he refused.  ```diff  runSokoBotMentionDispatch (shared bot, not MCP) -  '<Name> (a member of the team) asked:' +  askerQualifier → organizationRoleInWorkspace +    owner  → '<Name> (an owner of the organization) asked:' +    admin  → '<Name> (an ad
+successCriteria: >-
+  The described problem no longer occurs, the diff is limited to what the problem needs (the merged PR changed
+  470 lines added and 29 removed), tests cover the fix, and repo checks pass.
+startingRepoRefs:
+  - github.com:masumi-network/sokosumi@aa970640f6576c97a9affbf731c3a05b72e24777
