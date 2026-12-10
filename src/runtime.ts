@@ -1367,8 +1367,8 @@ export class Runtime implements ChatService {
         const role = textField(body, "role");
         if (this.state.all<TaskRuntime>("taskRuntimes").some(other => other.taskId !== job.taskId && other.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId)))
         throw new ControlConflict("Resource belongs to another task; consolidate the tasks or detach it there first");
-        if (runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId))
-          throw new Error("Task runtime resource is already attached");
+        // Attaching twice is a no-op, not a failure: workers retry after a lost response.
+        if (runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId)) return runtime;
         let agent: Awaited<ReturnType<HerdrPort["agents"]>>[number] | undefined;
         if (kind === "herdr") {
           agent = (await this.herdr.agents()).find(item => item.pane_id === resourceId);
