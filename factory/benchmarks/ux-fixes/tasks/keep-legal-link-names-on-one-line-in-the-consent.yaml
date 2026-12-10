@@ -1,0 +1,9 @@
+title: "style(web): keep legal link names on one line in the consent notice"
+prompt: >-
+  Reproduce the user-visible problem described below on the starting commit, then fix it with the smallest change.
+  Original change (PR #9358): **style(web): keep legal link names on one line in the consent notice**  Three small visual fixes: whole link names on sign-in, one left edge in the account menu, equal ink for credit amounts.  **Try it:** https://sokosumi-app-mainnet-git-sokd-708-visual.preview.sokosumi.com (sign in screen, then the account menu bottom left).  | Change | Before | After | |---|---|---| | 1 Consent links whole | ![](https://igcd4cnfvuav1zto.public.blob.vercel-storage.com/tasks/01a25bf6-af8e-776c-b5cd-cb85a0740ba1/1-before-FsyN7ZF1dARVtXSHbTMg2NR7nObzgD.png) | ![](https://igcd4cnfvuav1zto.public.blob.vercel-storage.com/tasks/01a25bf6-af8e-776c-b5cd-cb85a0740ba1/1-after-P9oeD4UXgFI4TKuvSGJy9N1Vv2HLvi.png) | | 2
+successCriteria: >-
+  The described problem no longer occurs, the diff is limited to what the problem needs (the merged PR changed
+  28 lines added and 10 removed), tests cover the fix, and repo checks pass.
+startingRepoRefs:
+  - github.com:masumi-network/sokosumi@a6e24618aa2a95d3fb1a162256a19a7e7797651f

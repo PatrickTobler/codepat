@@ -1,0 +1,17 @@
+name: UX fixes
+description: Replays small merged UX fixes to compare builder models and harnesses on quality and cost.
+stage: work-implement
+configurations:
+  - name: opus-claude-code
+    workers:
+      - worker: builder
+        harness: { type: claude-code, model: claude-opus-4-6 }
+  - name: sonnet-claude-code
+    workers:
+      - worker: builder
+        harness: { type: claude-code, model: claude-sonnet-4-6 }
+tasks:
+  - keep-legal-link-names-on-one-line-in-the-consent
+  - duplicate-a-table-row-from-its-menu
+  - align-month-weekday-labels-with-day-numbers
+  - name-a-shared-bot-s-asker-by-role-so-cuso-acts-o
