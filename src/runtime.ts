@@ -85,6 +85,7 @@ const SCOPED_ACTIONS = [
   "tasks",
   "task-consolidate",
   "task-start-now",
+  "factory",
 ];
 
 interface TaskResource {
@@ -1307,6 +1308,12 @@ export class Runtime implements ChatService {
       this.assertTaskOwner(task, this.taskConversation(job));
       return task;
     }
+    if (action === "factory") {
+      // The foreman records each stage move so scorers can check transitions later.
+      const id = randomUUID();
+      this.state.put("factoryStages", id, { id, jobId: job.id, taskId: job.taskId, stage: textField(body, "stage"), outputs: record(body.outputs), at: Date.now() });
+      return { recorded: id };
+    }
     if (action === "task-continue") return this.continueTask(job, body);
     if (action === "task-consolidate") return this.consolidateTask(job, body);
     if (action === "task-input") {
@@ -1360,8 +1367,8 @@ export class Runtime implements ChatService {
         const role = textField(body, "role");
         if (this.state.all<TaskRuntime>("taskRuntimes").some(other => other.taskId !== job.taskId && other.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId)))
         throw new ControlConflict("Resource belongs to another task; consolidate the tasks or detach it there first");
-        if (runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId))
-          throw new Error("Task runtime resource is already attached");
+        // Attaching twice is a no-op, not a failure: workers retry after a lost response.
+        if (runtime.resources.some(resource => resource.kind === kind && resource.resourceId === resourceId)) return runtime;
         let agent: Awaited<ReturnType<HerdrPort["agents"]>>[number] | undefined;
         if (kind === "herdr") {
           agent = (await this.herdr.agents()).find(item => item.pane_id === resourceId);

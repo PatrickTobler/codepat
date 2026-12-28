@@ -22,5 +22,8 @@
   "description": "Standalone Sokosumi and Herdr coding orchestrator",
   "bin": {
     "codepat": "src/cli.ts"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
   }
 }

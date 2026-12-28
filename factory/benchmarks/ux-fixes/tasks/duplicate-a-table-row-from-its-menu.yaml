@@ -1,0 +1,9 @@
+title: "feat(tables): duplicate a Table row from its menu"
+prompt: >-
+  Reproduce the user-visible problem described below on the starting commit, then fix it with the smallest change.
+  Original change (PR #9351): Duplicate a Files Table row from its menu or with ⌥⇧D. The copy is added as the last row and selected, with Undo in the toast. Task SOKD-707.  **Try it:** [preview](https://sokosumi-app-mainnet-git-sokd-707-table-duplicate-row.preview.sokosumi.com): Files → New table (any CSV) → right-click a row → Duplicate row.  | Before | After | |---|---| | ![](https://igcd4cnfvuav1zto.public.blob.vercel-storage.com/tasks/01a25b51-e860-7048-b245-97a981d7fec7/A-01-table-EnLevpP795kWWwsYIjovq0Tl0vDEpT.png) | ![](https://igcd4cnfvuav1zto.public.blob.vercel-storage.com/tasks/01a25b51-e860-7048-b245-97a981d7fec7/A-03-duplicated-KN0hiFjU9Ix9zV5zgL4huFsNfcrgA7.png) |  <details><summary>Details</summary>  ## Sum
+successCriteria: >-
+  The described problem no longer occurs, the diff is limited to what the problem needs (the merged PR changed
+  355 lines added and 17 removed), tests cover the fix, and repo checks pass.
+startingRepoRefs:
+  - github.com:masumi-network/sokosumi@7f06a5de2f15eb59548f4ca2ddbde2c41cfecb1c

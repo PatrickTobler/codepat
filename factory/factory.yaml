@@ -1,0 +1,864 @@
+# Sokosumi software factory, Open Factory Spec v0.1 (docs/open-factory-spec/SPEC.md).
+# Conventions: factory/CONVENTIONS.md. Validate: codepat factory validate.
+schemaVersion: "0.1"
+name: sokosumi-factory
+description: Builds, reviews and ships changes to Sokosumi. Patrick decides merges; the loops propose.
+codeForges:
+  - github
+repositories:
+  - owner: masumi-network
+    name: sokosumi
+  - owner: PatrickTobler
+    name: codepat
+secrets:
+  - CODEPAT_API_KEY
+workerDefaults:
+  harness:
+    type: claude-code
+    model: claude-opus-4-6
+  runner: mac-mini
+scorerDefaults:
+  model: claude-sonnet-4-6
+  runner: mac-mini
+blueprint:
+  worker: foreman
+  start:
+    to:
+      - stage: research
+        when: A bounded informational question (can we do X, how does Y work) and not a follow-up on existing work.
+      - stage: work
+        when: A change request, a named task or PR, or anything needing tracking, reproduction or scoping. Default for chat and Sokosumi tasks.
+      - stage: onboarding-ux
+        when: The onboarding-ux-daily automation fired.
+      - stage: app-ux
+        when: The app-ux-daily automation fired, or an app-ux area task was started.
+      - stage: visual-design
+        when: The visual-design-daily automation fired.
+      - stage: feature-lab
+        when: The feature-lab automation fired.
+      - stage: maintenance
+        when: The loop-hygiene-daily automation fired.
+  stages:
+    research:
+      worker: builder
+      inputs: A bounded question and the context the foreman has.
+      outputs: "outcome: answered | needs_work. answer: cited findings and open uncertainties."
+      prompt:
+        file: stages/work/research.md
+      to:
+        - stage: work
+          when: "outcome is needs_work: the question needs a change, a tracked task or more than a lookup."
+        - stage: end
+          when: outcome is answered. Deliver the cited answer and close out.
+    work:
+      worker: foreman
+      start:
+        to:
+          - stage: work-triage
+            when: Default. A change request, a named task or PR, or anything that needs tracking, reproduction or scoping.
+          - stage: work-implement
+            when: Trivial work, an adopted task that skips triage, or a delivered PR that needs a revision.
+          - stage: work-review
+            when: The requester asked for a review of an existing PR.
+      stages:
+        work-triage:
+          worker: builder
+          inputs: The request, links, and decisions already made.
+          outputs: "goal: answer | change. next: spec | implement. findings. decisions."
+          prompt:
+            file: stages/work/triage.md
+          gates:
+            scoping:
+              when: The goal is unclear or an ask on the pre-work-checks scoping list is open.
+              prompt: Ask the requester only the open asks, with a recommendation for each.
+              outputs: An answer for each ask.
+          to:
+            - stage: end
+              when: goal is answer, or scoping answered that no change is wanted. The answer is the deliverable.
+            - stage: work-spec
+              when: next is spec.
+            - stage: work-implement
+              when: next is implement and every pre-work ask is resolved.
+        work-spec:
+          worker: builder
+          inputs: Triage findings and decisions.
+          outputs: "spec: PR link. approval: approved | changes_requested | declined."
+          prompt:
+            file: stages/work/spec.md
+          gates:
+            approval:
+              when: A new or revised spec is committed to its draft PR.
+              prompt: Ask for approval of the spec. Link it.
+              outputs: "'approved', 'changes_requested' with feedback, or 'declined'."
+          to:
+            - stage: end
+              when: approval is declined.
+            - stage: work-spec
+              when: approval is changes_requested. Revise on the same branch and PR.
+            - stage: work-implement
+              when: approval is approved.
+        work-implement:
+          worker: builder
+          inputs: Triage findings, the approved spec if any, unambiguous review findings on a revision.
+          outputs: "pr. checks. needs_triage. review_decision: review | skip."
+          prompt:
+            file: stages/work/implement.md
+          to:
+            - stage: work-triage
+              when: needs_triage is true.
+            - stage: work-handoff
+              when: review_decision is skip.
+            - stage: work-review
+              when: review_decision is review. Default.
+        work-review:
+          worker: foreman
+          inputs: PR, head SHA, issue or spec, previous findings.
+          outputs: "verdict: accepted | revision_needed | human_decision_needed. findings. score."
+          prompt:
+            file: stages/work/review.md
+          to:
+            - stage: work-implement
+              when: verdict is revision_needed and fewer than 3 rounds have run. Send only the unambiguous findings.
+            - stage: work-handoff
+              when: verdict is accepted or human_decision_needed, or the round cap is reached.
+        work-handoff:
+          worker: foreman
+          inputs: PR, checks, verdicts and rounds, remaining human decisions, proof links.
+          outputs: "handoff: merged | closed | parked | more_work."
+          prompt:
+            file: stages/work/handoff.md
+          gates:
+            handoff:
+              when: A PR is delivered and open and auto-merge did not merge it.
+              prompt: Report the PR, preview, Before | After and one recommendation. Ask for merge, delete, park or feedback.
+              outputs: "'merge', 'delete', 'park', or feedback text."
+          to:
+            - stage: work-implement
+              when: handoff is more_work. Pass the feedback verbatim to the builder.
+            - stage: end
+              when: handoff is merged, closed or parked, or the result was an answer with no PR.
+      to: end
+    feature-lab:
+      worker: foreman
+      start:
+        to: feature-lab-precheck
+      stages:
+        feature-lab-precheck:
+          description: Duplicate search (pre-work-checks) before ideation.
+          worker: foreman
+          inputs: "identifier: task identifier. goal: invent one new Sokosumi feature."
+          outputs: "outcome: clear or blocked. requested_idea: oldest requested idea id or none. skip_list: titles and ids to avoid."
+          prompt:
+            file: stages/feature-lab/feature-lab-precheck.md
+          to:
+            - stage: feature-lab-setup
+              when: outcome is clear
+            - stage: end
+              when: outcome is blocked
+        feature-lab-setup:
+          description: Branch, worktree, run directory, builder started.
+          worker: foreman
+          inputs: identifier, requested_idea, skip_list.
+          outputs: branch, worktree, run_dir, builder pane id.
+          prompt:
+            file: stages/feature-lab/feature-lab-setup.md
+          to: feature-lab-ideas
+        feature-lab-ideas:
+          description: Learn the product and invent 8 ideas.
+          worker: builder
+          inputs: identifier, worktree, run_dir, requested_idea, skip_list.
+          outputs: "outcome: ideas_ready or claimed. ideas_file."
+          prompt:
+            file: stages/feature-lab/feature-lab-ideas.md
+          to:
+            - stage: feature-lab-choose-build
+              when: outcome is claimed
+            - stage: feature-lab-critique
+              when: outcome is ideas_ready
+        feature-lab-critique:
+          description: Sceptical product critique scoring the 8 ideas.
+          worker: reviewer-standards
+          inputs: ideas_file, run_dir, worktree.
+          outputs: critique_file.
+          prompt:
+            file: stages/feature-lab/feature-lab-critique.md
+          to: feature-lab-choose-build
+        feature-lab-choose-build:
+          description: Pick the best idea, build it, open the PR.
+          worker: builder
+          inputs: ideas_file, critique_file, branch, worktree, run_dir.
+          outputs: "idea_id, pr, head_sha, migration: yes or no."
+          prompt:
+            file: stages/feature-lab/feature-lab-choose-build.md
+          to: feature-lab-demo
+        feature-lab-demo:
+          description: Preview demo with persona screenshots. The foreman runs Standards and Spec reviews concurrently with it.
+          worker: builder
+          inputs: pr, head_sha, run_dir, idea_id.
+          outputs: "outcome: demo_ready. preview. resume_at: standards or visual."
+          prompt:
+            file: stages/feature-lab/feature-lab-demo.md
+          to:
+            - stage: feature-lab-review-visual
+              when: resume_at is visual
+            - stage: feature-lab-review-standards
+              when: resume_at is standards
+        feature-lab-review-standards:
+          description: Standards review of the diff (Codex, Claude fallback).
+          worker: reviewer-standards
+          inputs: pr, branch, worktree, round, run_dir.
+          outputs: "verdict: accepted, revision_needed or human_decision_needed. review_file. round."
+          prompt:
+            file: stages/feature-lab/feature-lab-review-standards.md
+          to:
+            - stage: feature-lab-review-spec
+              when: verdict is accepted
+            - stage: feature-lab-revise
+              when: verdict is revision_needed
+            - stage: feature-lab-writeup
+              when: verdict is human_decision_needed
+        feature-lab-review-spec:
+          description: Spec review against the chosen idea.
+          worker: reviewer-spec
+          inputs: pr, idea_id, ideas_file, critique_file, round, run_dir.
+          outputs: "verdict: accepted, revision_needed or human_decision_needed. review_file. round."
+          prompt:
+            file: stages/feature-lab/feature-lab-review-spec.md
+          to:
+            - stage: feature-lab-review-visual
+              when: verdict is accepted
+            - stage: feature-lab-revise
+              when: verdict is revision_needed
+            - stage: feature-lab-writeup
+              when: verdict is human_decision_needed
+        feature-lab-review-visual:
+          description: Visual review of screenshots and checks.
+          worker: reviewer-visual
+          inputs: demo/ screenshots, checks.md, round.
+          outputs: "verdict: accepted, revision_needed or human_decision_needed. review_file. round."
+          prompt:
+            file: stages/feature-lab/feature-lab-review-visual.md
+          to:
+            - stage: feature-lab-writeup
+              when: verdict is accepted or human_decision_needed
+            - stage: feature-lab-revise
+              when: verdict is revision_needed
+        feature-lab-revise:
+          description: Builder applies review findings or Patrick's feedback on the same branch.
+          worker: builder
+          inputs: CHANGES review files, or feedback, or smaller-version request. pr, worktree.
+          outputs: "back_to: demo, standards, spec, visual or delivery. head_sha."
+          prompt:
+            file: stages/feature-lab/feature-lab-revise.md
+          to:
+            - stage: feature-lab-demo
+              when: back_to is demo
+            - stage: feature-lab-review-standards
+              when: back_to is standards
+            - stage: feature-lab-review-spec
+              when: back_to is spec
+            - stage: feature-lab-review-visual
+              when: back_to is visual
+            - stage: feature-lab-delivery
+              when: back_to is delivery
+        feature-lab-writeup:
+          description: Draft pitch, steps, next and result.json.
+          worker: builder
+          inputs: pr, preview, head_sha, idea_id, demo/, checks.md, review files, approved.
+          outputs: "result_file. approved: yes or no."
+          prompt:
+            file: stages/feature-lab/feature-lab-writeup.md
+          to: feature-lab-delivery
+        feature-lab-delivery:
+          description: Upload, post comments, update PR body, wait for Patrick.
+          worker: foreman
+          inputs: result_file, drafts, demo/, review files, approved.
+          outputs: "reply: merge, delete, park, smaller_version, feedback or next_only."
+          prompt:
+            file: stages/feature-lab/feature-lab-delivery.md
+          gates:
+            handoff:
+              prompt: Report the PR, preview and Before | After, with one recommendation. Ask Patrick to reply merge, delete or park (or next with an idea id).
+              outputs: "reply: merge, delete, park, next: <idea id>, a smaller-version choice, or feedback."
+          to:
+            - stage: feature-lab-revise
+              when: reply is smaller_version or feedback
+            - stage: feature-lab-close
+              when: reply is merge, delete, park or next_only
+        feature-lab-close:
+          description: Merge, delete or park the PR; update idea status; remove the worktree.
+          worker: foreman
+          inputs: reply, pr, idea_id, worktree, branch.
+          outputs: "result: completed or awaiting_external."
+          prompt:
+            file: stages/feature-lab/feature-lab-close.md
+          to: end
+      to: end
+    onboarding-ux:
+      worker: foreman
+      start:
+        to: onboarding-ux-setup
+      stages:
+        onboarding-ux-setup:
+          worker: foreman
+          inputs: "task: the Sokosumi task and this loop's goal."
+          outputs: identifier, branch, worktree, run_dir, known_findings.
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-setup.md
+          to: onboarding-ux-preview
+        onboarding-ux-preview:
+          worker: builder
+          inputs: identifier, branch, worktree, run_dir.
+          outputs: "pr, preview, preview_ready: true | false."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-preview.md
+          to:
+            - stage: onboarding-ux-walkthrough
+              when: preview_ready is true.
+            - stage: onboarding-ux-preview
+              when: preview_ready is false; diagnose and redeploy.
+        onboarding-ux-walkthrough:
+          worker: qa-browser
+          inputs: preview, run_dir, known_findings.
+          outputs: before_dir, checks, audit.
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-walkthrough.md
+          to: onboarding-ux-analyze
+        onboarding-ux-analyze:
+          worker: builder
+          inputs: before_dir, checks, audit, known_findings.
+          outputs: report, fixes (1-3), proposals_pool.
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-analyze.md
+          to: onboarding-ux-fix
+        onboarding-ux-fix:
+          worker: builder
+          inputs: "fixes, worktree, pr, preview; on revision: review_files, review_targets, final_round."
+          outputs: "head_sha, review_targets: standards | spec | both, final_round: true | false."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-fix.md
+          to:
+            - stage: onboarding-ux-review-standards
+              when: review_targets is standards or both.
+            - stage: onboarding-ux-review-spec
+              when: review_targets is spec or both.
+        onboarding-ux-review-standards:
+          worker: reviewer-standards
+          inputs: worktree, head_sha, round.
+          outputs: "verdict: accepted | revision_needed | human_decision_needed, review_file."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-review-standards.md
+          to: onboarding-ux-review-join
+        onboarding-ux-review-spec:
+          worker: reviewer-spec
+          inputs: worktree, head_sha, round, fixes.
+          outputs: "verdict: accepted | revision_needed | human_decision_needed, review_file."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-review-spec.md
+          to: onboarding-ux-review-join
+        onboarding-ux-review-join:
+          worker: foreman
+          inputs: verdict and review_file from each requested reviewer, round, final_round.
+          outputs: "verdict: accepted | revision_needed | human_decision_needed, review_targets, round, final_round, blocker."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-review-join.md
+          to:
+            - stage: onboarding-ux-after
+              when: verdict is accepted; both reviewers approved.
+            - stage: onboarding-ux-fix
+              when: verdict is revision_needed; relay every CHANGES file, only the reviewers in review_targets review again.
+            - stage: onboarding-ux-delivery-handoff
+              when: verdict is human_decision_needed; a real blocker with a recommendation.
+        onboarding-ux-after:
+          worker: builder
+          inputs: "pr, preview, fixes, before_dir; on revision: Visual review file and round."
+          outputs: after_dir, changes_dir, checks, dropped.
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-after.md
+          to: onboarding-ux-review-visual
+        onboarding-ux-review-visual:
+          worker: reviewer-visual
+          inputs: before_dir, after_dir, changes_dir, checks.
+          outputs: "verdict: accepted | revision_needed | human_decision_needed, review_file, round."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-review-visual.md
+          to:
+            - stage: onboarding-ux-writeup
+              when: verdict is accepted.
+            - stage: onboarding-ux-after
+              when: verdict is revision_needed; the builder fixes and re-shoots (max 3 rounds, then a small leftover as round 4).
+            - stage: onboarding-ux-delivery-handoff
+              when: verdict is human_decision_needed; a real blocker.
+        onboarding-ux-writeup:
+          worker: builder
+          inputs: report, proposals_pool, before_dir, after_dir, changes_dir, dropped, pr, preview.
+          outputs: drafts_dir, result_json, ledger_updated.
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-writeup.md
+          to: onboarding-ux-delivery-comments
+        onboarding-ux-delivery-comments:
+          worker: foreman
+          inputs: result_json, drafts_dir, report, pr.
+          outputs: comments_posted, uploaded_files.
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-delivery-comments.md
+          to: onboarding-ux-delivery-handoff
+        onboarding-ux-delivery-handoff:
+          worker: foreman
+          inputs: uploaded_files, pr, preview, result_json, review notes, blocker.
+          outputs: "reply: merge | delete | feedback, feedback_text."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-delivery-handoff.md
+          gates:
+            handoff:
+              when: The PR body is updated and INPUT_REQUIRED is posted.
+              prompt: "Ask Patrick: Reply **merge** or **delete**."
+              outputs: merge, delete, or feedback (anything else) with its text.
+          to:
+            - stage: onboarding-ux-merge
+              when: reply is merge.
+            - stage: onboarding-ux-close
+              when: reply is delete.
+            - stage: onboarding-ux-feedback
+              when: reply is feedback.
+        onboarding-ux-feedback:
+          worker: foreman
+          inputs: feedback_text, branch, worktree, pr.
+          outputs: "entered: fix."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-feedback.md
+          to: onboarding-ux-fix
+        onboarding-ux-merge:
+          worker: ops
+          inputs: pr, verified_sha, worktree.
+          outputs: "merge_result: merged | check_failed | main_moved."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-merge.md
+          to:
+            - stage: end
+              when: merge_result is merged; ledger marked merged, COMPLETED reported.
+            - stage: onboarding-ux-fix
+              when: merge_result is check_failed; fix like review feedback.
+            - stage: onboarding-ux-merge
+              when: merge_result is main_moved; update the branch again.
+        onboarding-ux-close:
+          worker: ops
+          inputs: pr, worktree, Patrick's reason.
+          outputs: "closed: true."
+          prompt:
+            file: stages/onboarding-ux/onboarding-ux-close.md
+          to: end
+      to: end
+    visual-design:
+      worker: foreman
+      start:
+        to: visual-design-setup
+      stages:
+        visual-design-setup:
+          worker: foreman
+          inputs: Task identifier from codepat task-status.
+          outputs: identifier, branch, worktree, run_dir, designer_pane; status running.
+          prompt:
+            file: stages/visual-design/visual-design-setup.md
+          to: visual-design-brand
+        visual-design-brand:
+          worker: builder
+          inputs: worktree, run_dir, preferences.md, visual/history.json.
+          outputs: brand_md path.
+          prompt:
+            file: stages/visual-design/visual-design-brand.md
+          to: visual-design-preview
+        visual-design-preview:
+          worker: builder
+          inputs: worktree, branch, run_dir.
+          outputs: "pr, preview, preview_ready: yes | no."
+          prompt:
+            file: stages/visual-design/visual-design-preview.md
+          to: visual-design-shoot-before
+        visual-design-shoot-before:
+          worker: qa-browser
+          inputs: preview, run_dir, history.json, preferences.md.
+          outputs: screens, before_dir, mailbox_json.
+          prompt:
+            file: stages/visual-design/visual-design-shoot-before.md
+          to: visual-design-audit
+        visual-design-audit:
+          worker: builder
+          inputs: brand.md, before/, history.json, preferences.md, Direction review on re-pick.
+          outputs: audit_md, ideas_md, picks (3 idea ids), status IDEAS READY.
+          prompt:
+            file: stages/visual-design/visual-design-audit.md
+          to: visual-design-direction-review
+        visual-design-direction-review:
+          worker: reviewer-visual
+          inputs: brand.md, audit.md, ideas.md, before/, picks, round.
+          outputs: "verdict: approved | revision_needed | human_decision_needed; approved_picks; round."
+          prompt:
+            file: stages/visual-design/visual-design-direction-review.md
+          to:
+            - stage: visual-design-audit
+              when: verdict is revision_needed and round is 1 (the designer re-picks once).
+            - stage: visual-design-build
+              when: "verdict is approved, or revision_needed after the re-pick: go with what is approved."
+            - stage: visual-design-delivery
+              when: verdict is human_decision_needed.
+        visual-design-build:
+          worker: builder
+          inputs: "approved_picks, worktree, branch, pr, mode: initial | revision | feedback | small_fix, review findings."
+          outputs: "head_sha, commits, checks_passed: yes | no."
+          prompt:
+            file: stages/visual-design/visual-design-build.md
+          to: visual-design-shoot-after
+        visual-design-shoot-after:
+          worker: qa-browser
+          inputs: pr, head_sha, before_dir, changed_screens, run_dir.
+          outputs: after_dir, changes_dir, checks_md, status READY FOR REVIEW, dropped.
+          prompt:
+            file: stages/visual-design/visual-design-shoot-after.md
+          to: visual-design-review-standards
+        visual-design-review-standards:
+          worker: reviewer-standards
+          inputs: diff origin/main...HEAD, repo AGENTS.md, docs/agents, round.
+          outputs: "verdict: approved | revision_needed | human_decision_needed; findings; round; leftover_is_small."
+          prompt:
+            file: stages/visual-design/visual-design-review-standards.md
+          to:
+            - stage: visual-design-build
+              when: verdict is revision_needed and round is 3 or less, or round 3 left only a small fix (build mode small_fix, then this reviewer checks only that as round 4).
+            - stage: visual-design-review-visual
+              when: verdict is approved.
+            - stage: visual-design-delivery
+              when: verdict is human_decision_needed, or a real blocker remains after round 3 (report with a recommendation).
+        visual-design-review-visual:
+          worker: reviewer-visual
+          inputs: before/, after/, changes/, checks.md, brand.md, round.
+          outputs: "verdict: approved | revision_needed | human_decision_needed; findings; round; leftover_is_small."
+          prompt:
+            file: stages/visual-design/visual-design-review-visual.md
+          to:
+            - stage: visual-design-build
+              when: verdict is revision_needed and round is 3 or less, or round 3 left only a small fix (build mode small_fix, then this reviewer checks only that as round 4).
+            - stage: visual-design-writeup
+              when: verdict is approved.
+            - stage: visual-design-delivery
+              when: verdict is human_decision_needed, or a real blocker remains after round 3 (report with a recommendation).
+        visual-design-writeup:
+          worker: builder
+          inputs: changes/, after/, ideas.md, checks.md, pr, preview, dropped.
+          outputs: drafts, result_json, status DONE.
+          prompt:
+            file: stages/visual-design/visual-design-writeup.md
+          to: visual-design-delivery
+        visual-design-delivery:
+          worker: foreman
+          inputs: result.json, drafts, pr, preview, review files.
+          outputs: "reply: merge | delete | drop N | feedback."
+          prompt:
+            file: stages/visual-design/visual-design-delivery.md
+          gates:
+            handoff:
+              prompt: "Post INPUT_REQUIRED with the Before | After table and details link. End with: Reply **merge**, **delete**, or **drop N** to remove one change."
+              outputs: "Patrick's reply: merge, delete, drop N, or free-text feedback."
+          to:
+            - stage: visual-design-merge
+              when: handoff reply is merge.
+            - stage: visual-design-close
+              when: handoff reply is delete.
+            - stage: visual-design-drop
+              when: handoff reply is drop N.
+            - stage: visual-design-feedback
+              when: handoff reply is anything else.
+        visual-design-merge:
+          worker: foreman
+          inputs: reply merge, pr, verified sha.
+          outputs: "merged: yes | no; status COMPLETED | AWAITING_EXTERNAL."
+          prompt:
+            file: stages/visual-design/visual-design-merge.md
+          to: end
+        visual-design-close:
+          worker: foreman
+          inputs: reply delete and reason, pr.
+          outputs: status COMPLETED.
+          prompt:
+            file: stages/visual-design/visual-design-close.md
+          to: end
+        visual-design-drop:
+          worker: builder
+          inputs: reply drop N, pr, branch.
+          outputs: reverted_sha, dropped_idea.
+          prompt:
+            file: stages/visual-design/visual-design-drop.md
+          to: visual-design-drop-check
+        visual-design-drop-check:
+          worker: reviewer-standards
+          inputs: reverted_sha, pr.
+          outputs: "verdict: approved | revision_needed | human_decision_needed."
+          prompt:
+            file: stages/visual-design/visual-design-drop-check.md
+          to:
+            - stage: visual-design-drop
+              when: verdict is revision_needed.
+            - stage: visual-design-delivery
+              when: verdict is approved or human_decision_needed (update PR body, return to INPUT_REQUIRED).
+        visual-design-feedback:
+          worker: foreman
+          inputs: reply (free text), pr, branch, worktree.
+          outputs: mode feedback, changed_changes.
+          prompt:
+            file: stages/visual-design/visual-design-feedback.md
+          to: visual-design-build
+      to: end
+    app-ux:
+      worker: foreman
+      start:
+        to:
+          - stage: app-ux-plan
+            when: The task is the daily planner (no area header). Default.
+          - stage: app-ux-setup
+            when: "The task description names an area, a lens and routes: an area-audit task."
+      stages:
+        app-ux-plan:
+          description: Pick today's 3 areas and start one area-audit task per area.
+          worker: foreman
+          inputs: |-
+            date: today, YYYY-MM-DD.
+            task: this task's identifier and projectId.
+          outputs: |-
+            areas: the 3 areas with lens, routes, score reason and task url.
+            result: one of planned or none_due.
+          prompt:
+            file: stages/app-ux/app-ux-plan.md
+          to: end
+        app-ux-setup:
+          description: Create the branch, worktree and run directory, and start the builder.
+          worker: foreman
+          inputs: |-
+            area, lens, routes, date: from the task header.
+            task: identifier from codepat task-status.
+          outputs: |-
+            identifier, branch, worktree, run_dir: the run's coordinates.
+            builder_pane: the attached builder pane.
+          prompt:
+            file: stages/app-ux/app-ux-setup.md
+          to: app-ux-preview
+        app-ux-preview:
+          description: Open the PR with a marker commit and get a mainnet preview ready.
+          worker: builder
+          inputs: "branch, worktree, identifier: from setup."
+          outputs: |-
+            pr: PR number.
+            preview_url: the preview host.
+            preview_ready: true or false.
+          prompt:
+            file: stages/app-ux/app-ux-preview.md
+          to:
+            - stage: app-ux-walk
+              when: preview_ready is true.
+            - stage: app-ux-preview
+              when: preview_ready is false; diagnose the failing run and redeploy.
+        app-ux-walk:
+          description: Walk the area as a new user and as Patrick's account, look-only for Patrick.
+          worker: qa-browser
+          inputs: area, lens, routes, preview_url, pr, run_dir.
+          outputs: |-
+            before_dir, checks_file: screenshots and per-screen checks.
+            gates_status: one of green or failing.
+          prompt:
+            file: stages/app-ux/app-ux-walk.md
+          to: app-ux-analyze
+        app-ux-analyze:
+          description: Write the ranked report and pick 1 to 3 fixes.
+          worker: builder
+          inputs: before_dir, checks_file, area, run_dir, lens.
+          outputs: |-
+            report_file: report.md.
+            fixes: the 1 to 3 chosen finding ids.
+            broken: all broken finding ids.
+          prompt:
+            file: stages/app-ux/app-ux-analyze.md
+          to: app-ux-fix
+        app-ux-fix:
+          description: Implement the fixes or the requested changes, test, push.
+          worker: builder
+          inputs: |-
+            fixes, report_file, worktree, branch.
+            review_files: CHANGES files to apply, empty on the first pass.
+            feedback: Patrick's feedback, if any.
+          outputs: |-
+            sha: pushed head.
+            pending_reviewers: one of standards, spec or both.
+          prompt:
+            file: stages/app-ux/app-ux-fix.md
+          to:
+            - stage: app-ux-review-standards
+              when: pending_reviewers is standards or both.
+            - stage: app-ux-review-spec
+              when: pending_reviewers is spec.
+        app-ux-review-standards:
+          description: Review the diff against the repo's coding standards.
+          worker: reviewer-standards
+          inputs: worktree, branch, round, sha.
+          outputs: |-
+            verdict: one of accepted, revision_needed or human_decision_needed.
+            round: the round number, at most 3, plus a final small-fix round 4.
+            spec_approved: true or false.
+            review_file: review-standards-<round>.md.
+          prompt:
+            file: stages/app-ux/app-ux-review-standards.md
+          to:
+            - stage: app-ux-fix
+              when: verdict is revision_needed; relay the CHANGES file to the builder.
+            - stage: app-ux-deliver
+              when: verdict is human_decision_needed; report the blocker with a recommendation.
+            - stage: app-ux-review-spec
+              when: verdict is accepted and spec_approved is false.
+            - stage: app-ux-after
+              when: verdict is accepted and spec_approved is true.
+        app-ux-review-spec:
+          description: Check the PR does the chosen fixes and nothing more.
+          worker: reviewer-spec
+          inputs: worktree, branch, round, fixes, report_file.
+          outputs: |-
+            verdict: one of accepted, revision_needed or human_decision_needed.
+            round: the round number, at most 3, plus a final small-fix round 4.
+            standards_approved: true or false.
+            review_file: review-spec-<round>.md.
+          prompt:
+            file: stages/app-ux/app-ux-review-spec.md
+          to:
+            - stage: app-ux-fix
+              when: verdict is revision_needed; relay the CHANGES file to the builder.
+            - stage: app-ux-deliver
+              when: verdict is human_decision_needed; report the blocker with a recommendation.
+            - stage: app-ux-review-standards
+              when: verdict is accepted and standards_approved is false.
+            - stage: app-ux-after
+              when: verdict is accepted and standards_approved is true.
+        app-ux-after:
+          description: Redeploy with reset DB, shoot after screens and close-ups.
+          worker: builder
+          inputs: |-
+            pr, preview_url, fixes, before_dir.
+            visual_files: Visual CHANGES files, if any.
+          outputs: |-
+            after_dir, changes_dir, checks_file.
+            dropped: fixes missing a before or after close-up.
+          prompt:
+            file: stages/app-ux/app-ux-after.md
+          to: app-ux-review-visual
+        app-ux-review-visual:
+          description: Review the screenshots, close-ups and checks against the design system.
+          worker: reviewer-visual
+          inputs: before_dir, after_dir, changes_dir, checks_file, round.
+          outputs: |-
+            verdict: one of accepted, revision_needed or human_decision_needed.
+            round: the round number, at most 3, plus a final small-fix round 4.
+            review_file: review-visual-<round>.md.
+          prompt:
+            file: stages/app-ux/app-ux-review-visual.md
+          to:
+            - stage: app-ux-after
+              when: verdict is revision_needed; relay the CHANGES file, the builder fixes and re-shoots.
+            - stage: app-ux-deliver
+              when: verdict is human_decision_needed; report the blocker with a recommendation.
+            - stage: app-ux-writeup
+              when: verdict is accepted.
+        app-ux-writeup:
+          description: Mock proposals, draft step, change and proposal comments, update the area file.
+          worker: builder
+          inputs: report_file, fixes, dropped, before_dir, after_dir, changes_dir, pr, preview_url.
+          outputs: |-
+            drafts_dir: steps, changes and proposals drafts.
+            result_file: result.json.
+          prompt:
+            file: stages/app-ux/app-ux-writeup.md
+          to: app-ux-deliver
+        app-ux-deliver:
+          description: Verify, upload, post comments, update the PR body and ask Patrick to merge or delete.
+          worker: foreman
+          inputs: result_file, drafts_dir, pr, preview_url, report_file, review files and round counts.
+          outputs: |-
+            reply: one of merge, delete or feedback.
+            feedback: Patrick's words when reply is feedback.
+          prompt:
+            file: stages/app-ux/app-ux-deliver.md
+          gates:
+            handoff:
+              when: The INPUT_REQUIRED comment is posted.
+              prompt: "Post the PR link, preview, Before | After table and the details.md link. End with: Reply **merge** or **delete**."
+              outputs: merge, delete, or other text, which is feedback.
+          to:
+            - stage: app-ux-close
+              when: reply is merge or delete.
+            - stage: app-ux-fix
+              when: reply is feedback; hand it to a new builder on the same branch, then review, redeploy, re-shoot and post changed steps and changes with (updated).
+        app-ux-close:
+          description: Merge or close the PR, update memory, remove the worktree.
+          worker: foreman
+          inputs: |-
+            reply: merge or delete.
+            pr, verified_sha, area, reason.
+          outputs: "result: one of merged, deleted or awaiting_external."
+          prompt:
+            file: stages/app-ux/app-ux-close.md
+          to: end
+      to: end
+    maintenance:
+      worker: foreman
+      start:
+        to: loop-hygiene
+      stages:
+        loop-hygiene:
+          worker: ops
+          inputs: None.
+          outputs: "cleaned: count. attention: list."
+          prompt:
+            file: stages/maintenance/loop-hygiene.md
+          to: end
+      to: end
+x-codepat:
+  externalSkills:
+    - tdd
+    - code-review
+    - react-doctor
+    - improve-ui
+    - interface-review
+    - design-principles
+    - token-mapping
+    - apple-design
+    - redesign-existing-projects
+    - better-ui
+    - web-interface-guidelines
+    - diagnosing-bugs
+    - resolving-merge-conflicts
+    - steward
+    - stageshow
+    - ui-review
+    - translations
+    - ux-audit
+  backlogGate:
+    maxOpenLoopPrs: 15
+    branchPattern: ^sokd-[0-9]+
+  autoMerge:
+    categories:
+      docs-only:
+        paths:
+          - "**/*.md"
+          - docs/**
+        maxChangedLines: 60
+      copy-only:
+        paths:
+          - apps/web/messages/*.json
+        maxChangedLines: 40
+    deny:
+      - "**/migrations/**"
+      - "**/prisma/**"
+      - "**/auth/**"
+      - "**/billing/**"
+      - "**/*credit*"
+      - "**/*spend*"
+      - .github/**
+      - package.json
+      - pnpm-lock.yaml
+    minScore: 0.9
+    maxPerDay: 2
