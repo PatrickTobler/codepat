@@ -1,3 +1,4 @@
+import "./socket-guard.ts";
 import { renderOperatingPrompt } from "./operating-prompt.ts";
 import { turnTimeouts, reconcileDeadTurn } from "./recovery.ts";
 import { execFile } from "node:child_process";

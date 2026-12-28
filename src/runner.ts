@@ -1,3 +1,4 @@
+import "./socket-guard.ts";
 import { TurnFailure } from "./turn-failure.ts";
 import { ClaudeTurn, claudeArgs, claudeCompactArgs, claudeInput, CLAUDE_NOTE, FALLBACK_NOTE, shouldFallBack } from "./orchestrator-fallback.ts";
 import { ClaudeProgress, CodexProgress, ProgressJournal } from "./progress.ts";
